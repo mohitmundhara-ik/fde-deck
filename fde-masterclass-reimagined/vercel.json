@@ -1,17 +1,18 @@
 {
   "framework": null,
+  "rewrites": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "fde-asu-updated-brochure.vercel.app" }],
+      "destination": "https://fde-brochure-reimagined.vercel.app/:path*"
+    }
+  ],
   "redirects": [
     {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "fdexasu-updated-brochure.vercel.app" }],
       "destination": "https://fde-asu-updated-brochure.vercel.app/:path*",
-      "permanent": true
-    },
-    {
-      "source": "/:path*",
-      "has": [{ "type": "host", "value": "fde-webinar-reimagined.vercel.app" }],
-      "destination": "https://fde-asu-updated-brochure.vercel.app/:path*",
-      "permanent": true
+      "permanent": false
     }
   ]
 }
