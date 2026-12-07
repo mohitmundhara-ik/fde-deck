@@ -4729,6 +4729,52 @@ body.perf #perfBadge{opacity:.62}
     doc.getElementById('ovlBox').innerHTML=html;o.classList.add('on');doc.body.classList.add('modalOpen');}
   function closeModal(){if(!notesWin||notesWin.closed)return;const doc=notesWin.document,o=doc.getElementById('ovl');if(!o)return;
     o.classList.remove('on');o.dataset.view='';doc.body.classList.remove('modalOpen');}
+  /* Notes files (IK, 7 Dec 2026): Download writes the notes on screen as a plain .txt;
+     Upload notes file reads such a .txt back as a new note set. One block per slide (and per click step),
+     each starting with a header line that ends in [slide-id]. */
+  function notesFileText(){
+    const s=getSet(activeSetId),L=[];
+    L.push('FDE webinar speaker notes - '+(s?s.name:'Shared notes (live)'));
+    L.push('Downloaded '+fmtWhen(Date.now())+'. To load it: speaker notes window > Load notes > Upload notes file.');
+    L.push('Keep each header line (the ##### lines ending in [id]) as it is; edit only the text under it.');
+    deckNoteKeys().forEach(function(x){const i=x[0],f=x[1],k=x[2],n=noteTotalStates(i);
+      let t='';try{t=cmtTitle(i);}catch(e){}
+      L.push('');L.push('##### SLIDE '+(i+1)+(n>1?(' - click '+(f+1)+' of '+n):'')+' - '+String(t).replace(/[\r\n\[\]]+/g,' ').trim()+' ['+k+']');
+      L.push(String(noteText(i,f)||'').replace(/\r/g,''));});
+    return L.join('\r\n')+'\r\n';}
+  function downloadNotesFile(){
+    const s=getSet(activeSetId),d=new Date();
+    const nm=('FDE-deck-notes_'+(s?s.name:'shared-notes')+'_'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')).replace(/[^A-Za-z0-9 ._-]+/g,'').replace(/\s+/g,'-')+'.txt';
+    const W=notesWin,blob=new W.Blob([notesFileText()],{type:'text/plain;charset=utf-8'}),url=W.URL.createObjectURL(blob);
+    const a=W.document.createElement('a');a.href=url;a.download=nm;W.document.body.appendChild(a);a.click();
+    setTimeout(function(){try{W.URL.revokeObjectURL(url);a.remove();}catch(e){}},1500);toast('Downloaded '+nm);}
+  function parseNotesFile(txt){
+    const out={};txt=String(txt||'').replace(/^﻿/,'').replace(/\r\n?/g,'\n');
+    try{const j=JSON.parse(txt);const o=j&&j.notes&&typeof j.notes==='object'?j.notes:j;
+      if(o&&typeof o==='object'&&!Array.isArray(o)){Object.keys(o).forEach(function(k){if(typeof o[k]==='string')out[k]=o[k];});return out;}}catch(e){}
+    const head=/^(?:#{3,}\s*)?SLIDE\s+\d+.*\[([A-Za-z0-9_-]+)\]\s*$/;
+    let key=null,buf=[];
+    const flush=function(){if(key!==null)out[key]=buf.join('\n').replace(/^\n+|\n+$/g,'');};
+    txt.split('\n').forEach(function(line){const m=line.match(head);
+      if(m){flush();key=m[1];buf=[];return;}
+      if(key!==null&&/^={10,}\s*$/.test(line))return;      // ==== rule lines of the older notes file layout
+      if(key!==null)buf.push(line);});
+    flush();
+    /* A whole-slide block for a slide that has click steps goes to its first step. */
+    Object.keys(out).forEach(function(k){if((k in NID_INDEX)&&Array.isArray(DEFAULT_NOTES[NID_INDEX[k]])&&out[k+'_0']===undefined){out[k+'_0']=out[k];delete out[k];}});
+    return out;}
+  function uploadNotesFile(file){
+    if(!file)return;
+    const R=new notesWin.FileReader();
+    R.onload=function(){const notes=parseNotesFile(R.result);
+      const live=deckNoteKeys().filter(function(x){return notes[x[2]]!==undefined;}).length;
+      if(!live){notesWin.alert('No slide notes found in "'+file.name+'". Use a notes .txt downloaded from this window.');return;}
+      const create=function(){const nm=String(file.name).replace(/\.(txt|json)$/i,'').replace(/^FDE-deck-notes_/,'').slice(0,80)||'Uploaded notes';
+        const id=newSetId();writeSet(id,{name:nm,savedAt:Date.now(),notes:notes});discardDraft();useSet(id);
+        toast('Loaded '+live+' of '+deckNoteKeys().length+' notes from the file');};
+      if(isDirty())renderSave(create);else create();};
+    R.onerror=function(){notesWin.alert('Could not read that file.');};
+    R.readAsText(file);}
   function renderPicker(){
     const doc=notesWin.document,sets=listSets(),last=activeSetId||'';
     let h='<h3>Which notes do you want to use?</h3><p class="sub">Open a saved set, use the shared notes, or start a new set.</p>'
@@ -4741,6 +4787,7 @@ body.perf #perfBadge{opacity:.62}
       +'<option value="shared">Start from the shared notes</option><option value="builtin">Start from the built-in script</option>';
     sets.forEach(function(s){h+='<option value="set:'+escH(s.id)+'">Start from: '+escH(s.name)+'</option>';});
     h+='</select><button class="pri" data-act="new">Create</button></div>';
+    h+='<div class="lbl">From a file</div><div class="newrow"><button class="pri" data-act="upload">Upload notes file (.txt)</button><input type="file" id="upFile" accept=".txt,.json,text/plain" style="display:none"></div>';
     h+='<div class="foot"><button data-act="cancel">Keep current notes</button></div>';
     openModal('picker',h);
     const box=doc.getElementById('ovlBox');
@@ -4770,6 +4817,9 @@ body.perf #perfBadge{opacity:.62}
       if(isDirty())renderSave(create);else create();};
     box.querySelector('[data-act="new"]').onclick=mk;
     doc.getElementById('newName').onkeydown=function(e){e.stopPropagation();if(e.key==='Enter')mk();};
+    const up=doc.getElementById('upFile');
+    box.querySelector('[data-act="upload"]').onclick=function(){up.value='';up.click();};
+    up.onchange=function(){uploadNotesFile(up.files&&up.files[0]);};
     const c=box.querySelector('[data-act="cancel"]');if(c)c.onclick=function(){closeModal();};}
   function renderSave(after){
     const doc=notesWin.document,s=getSet(activeSetId),n=dirtyCount();
@@ -4897,7 +4947,7 @@ body.perf #perfBadge{opacity:.62}
       +'#npToast.on{opacity:1}'
       +'</style></head><body>'
       +'<div class="topbar"><b id="notesSlideLabel">Slide 1 / '+N+'</b><div class="tbright"><span class="warn" id="warnTxt">Shared notes - everyone with the link sees your edits</span><button id="fontDown2" class="iconbtn miniFont">A-</button><button id="fontUp2" class="iconbtn miniFont">A+</button><button id="oldBtn" class="iconbtn" style="display:none">Old saved note</button><button id="editBtn" class="iconbtn">Edit</button><button id="hideBtn" class="iconbtn">Hide tools</button></div></div>'
-      +'<div class="setbar"><span class="sl">Notes</span><span id="setName">Shared notes (live)</span><span id="setDirty"></span><span class="sp"></span><button id="setsBtn">Load notes</button><button id="saveBtn">Save</button><button id="closeBtn">Close</button></div>'
+      +'<div class="setbar"><span class="sl">Notes</span><span id="setName">Shared notes (live)</span><span id="setDirty"></span><span class="sp"></span><button id="setsBtn">Load notes</button><button id="dlBtn" title="Download these notes as a .txt file">Download</button><button id="saveBtn">Save</button><button id="closeBtn">Close</button></div>'
       +'<div class="toolbar">'
       +'<div class="tgroup"><button id="themeBtn" class="iconbtn">Theme</button></div>'
       +'<div class="tgroup"><button id="fontDown" class="iconbtn">A-</button><span class="tlabel" id="fontLabel">16px</span><button id="fontUp" class="iconbtn">A+</button></div>'
@@ -4917,6 +4967,7 @@ body.perf #perfBadge{opacity:.62}
     /* Note sets: Load notes / Save / Close (asks to save unsaved changes first). */
     doc.getElementById('setsBtn').onclick=function(){renderPicker();};
     doc.getElementById('saveBtn').onclick=function(){renderSave(null);};
+    doc.getElementById('dlBtn').onclick=function(){downloadNotesFile();};
     doc.getElementById('closeBtn').onclick=function(){guardDirty(function(){notesWin.close();});};
     notesWin.addEventListener('beforeunload',function(e){if(isDirty()){e.preventDefault();e.returnValue='';return '';}});
     doc.addEventListener('keydown',function(e){if(!doc.body.classList.contains('modalOpen'))return;
