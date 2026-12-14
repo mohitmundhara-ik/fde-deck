@@ -4888,7 +4888,7 @@ body.perf #perfBadge{opacity:.62}
     notesWin.document.write('<!doctype html><html data-theme="'+prefs.theme+'"><head><meta charset="utf-8"><title>Speaker Notes</title><style>'
       +':root{--bg:#000420;--panel:#0A1230;--text:#E6EBF2;--muted:#344158;--border:#1B2A4A;--btnbg:#101B36;--btnborder:#26365A;--warn:#D8A34D}'
       +'html[data-theme="light"]{--bg:#F5F5F8;--panel:#FFFFFF;--text:#14161F;--muted:#6B7280;--border:#E3E4EB;--btnbg:#F0F1F5;--btnborder:#D7D9E3;--warn:#B45F06}'
-      +'*{box-sizing:border-box}body{margin:0;background:var(--bg);min-height:100vh;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;transition:background .2s,color .2s}'
+      +'*{box-sizing:border-box}body{margin:0;background:var(--bg);min-height:100vh;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;transition:background .2s,color .2s}body{height:100vh;overflow:hidden}'
       +'.topbar{padding:10px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:var(--panel)}'
       +'.topbar b{font-family:sans-serif;color:var(--text);font-size:13px}'
       +'.warn{color:var(--warn);font-size:10px;text-align:right;max-width:180px;line-height:1.25}'
@@ -4896,8 +4896,8 @@ body.perf #perfBadge{opacity:.62}
       +'.tgroup{display:flex;align-items:center;gap:3px;padding-right:8px;margin-right:2px;border-right:1px solid var(--border)}'
       +'.tgroup:last-child{border-right:none}'
       +'.tlabel{font-size:10.5px;color:var(--muted);min-width:34px;text-align:center}'
-      +'#notesTextarea{flex:1;min-height:180px;resize:none;background:var(--panel);color:var(--text);font-family:Inter,Arial,sans-serif;font-size:15.5px;line-height:1.7;padding:20px 22px;outline:none;border:none;transition:background .2s,color .2s}'
-      +'#notesTextarea{padding-bottom:calc(1.7em * 10 + 20px)}'   /* 10 blank lines after every note so the end can scroll up */
+      +'#notesTextarea{flex:1;min-height:0;resize:none;background:var(--panel);color:var(--text);font-family:Inter,Arial,sans-serif;font-size:15.5px;line-height:1.7;padding:20px 22px;outline:none;border:none;transition:background .2s,color .2s}'
+      +'#notesTextarea{padding-bottom:min(calc(1.7em * 10 + 20px),35vh)}'   /* 10 blank lines after every note so the end can scroll up */
       +'#notesTextarea::placeholder{color:var(--muted)}'
       +'.ctrls{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--border);flex-shrink:0;background:var(--panel)}'
       +'button{background:var(--btnbg);border:1px solid var(--btnborder);color:var(--text);border-radius:7px;padding:7px 12px;font-size:12.5px;font-weight:600;cursor:pointer}'
