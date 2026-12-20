@@ -4730,18 +4730,28 @@ body.perf #perfBadge{opacity:.62}
     nm.textContent=s?s.name:'Live shared notes';
     nm.title=s?('Saved '+fmtWhen(s.savedAt)):'One copy for everyone. Saves as you type.';
     const dt=doc.getElementById('setDirty');
-    if(dt){const n=dirtyCount();dt.style.display=(s&&n)?'inline-block':'none';dt.textContent='Unsaved changes ('+n+(n===1?' note)':' notes)');}
+    if(dt){const n=dirtyCount();dt.style.display=(s&&n)?'inline-block':'none';dt.textContent='Saving...';}
     const ta=doc.getElementById('notesTextarea');
-    if(ta)ta.placeholder=s?'Type your notes for this slide. Press Save to keep them in this set.':'Type your own notes for this slide. Saved automatically, per slide.';
+    if(ta)ta.placeholder=s?'Type your notes for this slide. Saves as you type.':'Type your own notes for this slide. Saved automatically, per slide.';
     const w=doc.getElementById('warnTxt');
-    if(w)w.textContent=s?'Your own copy - changes stay on this computer until you Save':'Shared notes - everyone with the link sees your edits';
+    if(w)w.textContent=s?'Your own copy - saves as you type':'Shared notes - everyone with the link sees your edits';
     doc.body.classList.toggle('setMode',!!s);}
   function useSet(id){   // id null = shared notes
     activeSetId=id&&getSet(id)?id:null;
     if(setDraft&&setDraft.id!==activeSetId)discardDraft();
     savePrefs(Object.assign(loadPrefs(),{lastSet:activeSetId||''}));
     closeModal();updateNotesWindow();}
-  function guardDirty(then){if(isDirty())renderSave(then);else then();}
+  /* Auto-save (IK, 20 Dec 2026): edits in a note set are written into that set as you type, and again on
+     slide change, Done editing, switching notes and closing. Nothing is left unsaved. */
+  let autoSaveT=null;
+  function saveStateText(t){try{const el=notesWin&&!notesWin.closed&&notesWin.document.getElementById('saveState');if(el)el.textContent=t;}catch(e){}}
+  function flushSet(){clearTimeout(autoSaveT);autoSaveT=null;if(!isDirty())return false;const s=getSet(setDraft.id);
+    if(!s){discardDraft();return false;}
+    const keep=activeSetId;activeSetId=setDraft.id;const notes=Object.assign({},s.notes||{},snapshot(noteText));activeSetId=keep;
+    writeSet(s.id,{name:s.name,savedAt:Date.now(),notes:notes});discardDraft();paintSet();
+    saveStateText('Saved '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));return true;}
+  function scheduleAutoSave(){clearTimeout(autoSaveT);saveStateText('Saving...');autoSaveT=setTimeout(flushSet,700);}
+  function guardDirty(then){flushSet();then();}
   function toast(msg){if(!notesWin||notesWin.closed)return;const t=notesWin.document.getElementById('npToast');if(!t)return;
     t.textContent=msg;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('on');},2600);}
   function openModal(view,html){const doc=notesWin.document,o=doc.getElementById('ovl');o.dataset.view=view;
@@ -4794,21 +4804,22 @@ body.perf #perfBadge{opacity:.62}
       if(isDirty())renderSave(create);else create();};
     R.onerror=function(){notesWin.alert('Could not read that file.');};
     R.readAsText(file);}
-  function renderPicker(){
-    /* Other notes (IK, 7 Dec 2026): a plain list of the saved notes, newest first. Click one to show it. */
+  function renderPicker(first){
+    /* Other notes (IK, 7 Dec 2026): a plain list of the saved notes, newest first. Click one to show it.
+       first = the window just opened (IK, 20 Dec 2026): asks which notes to open. */
     const doc=notesWin.document,sets=listSets(),cur0=activeSetId||'';
-    let h='<h3>Other notes</h3><p class="sub">Pick the notes to show. Newest first.</p>';
+    let h=first?'<h3>Which notes do you want to open?</h3><p class="sub">Your last notes are marked Current. Newest first.</p>':'<h3>Other notes</h3><p class="sub">Pick the notes to show. Newest first.</p>';
     const row=function(id,name,sub){return '<div class="row pick'+(id===cur0?' sel':'')+'" data-id="'+escH(id)+'"><div class="rt"><b>'+escH(name)+'</b><small>'+sub+'</small></div>'
-      +(id===cur0?'<span class="curTag">Current</span>':'<button class="pri" data-act="open">Show</button>')+'</div>';};
+      +(id===cur0?'<span class="curTag">Current</span>':'<button class="pri" data-act="open">Open</button>')+'</div>';};
     h+=row('','Live shared notes','Everyone sees the same notes. Saves as you type.');
     sets.forEach(function(s){h+=row(s.id,s.name,s.sub?escH(s.sub):('Saved '+escH(fmtWhen(s.savedAt))));});
-    h+='<div class="foot"><button data-act="dl">Download current as .txt</button><button data-act="cancel">Close</button></div>';
+    h+='<div class="foot"><button data-act="dl">Download current as .txt</button><button data-act="cancel">'+(first?'Open current':'Close')+'</button></div>';
     openModal('picker',h);
     const box=doc.getElementById('ovlBox');
     box.querySelectorAll('.row.pick').forEach(function(r){const id=r.dataset.id;
       r.onclick=function(){if(id===(activeSetId||'')){closeModal();return;}
         const go=function(){useSet(id||null);toast('Showing '+(id?(getSet(id)||{}).name:'live shared notes'));};
-        if(isDirty())renderSave(go);else go();};});
+        flushSet();go();};});
     box.querySelector('[data-act="dl"]').onclick=function(){downloadNotesFile();};
     box.querySelector('[data-act="cancel"]').onclick=function(){closeModal();};}
   function renderSave(after){
@@ -4854,12 +4865,13 @@ body.perf #perfBadge{opacity:.62}
     box.querySelector('[data-act="keep"]').onclick=function(){closeModal();updateNotesWindow();};
     box.querySelector('[data-act="discard"]').onclick=function(){if(!notesWin.confirm('Discard your unsaved changes?'))return;discardDraft();closeModal();updateNotesWindow();};
     box.querySelector('[data-act="other"]').onclick=function(){renderPicker();};}
-  function startNotesChoice(){
-    const d=loadDraft(),prefs=loadPrefs();
-    if(d&&getSet(d.id)){setDraft=d;activeSetId=d.id;updateNotesWindow();if(isDirty()){renderLeftover();return;}}
-    else{if(d)discardDraft();
-      if(!prefs.mohit7){prefs.lastSet='seed-2026-12-07-mohit';savePrefs(Object.assign(loadPrefs(),{lastSet:prefs.lastSet,sanjay7:1,mohit7:1}));}   // 7 Dec live: open once into Mohit's script
-      activeSetId=prefs.lastSet&&getSet(prefs.lastSet)?prefs.lastSet:null;updateNotesWindow();}}   // opens straight into the last notes used
+  function startNotesChoice(){   // IK, 20 Dec 2026: every time the notes window opens, ask which notes to open
+    const d=loadDraft(),prefs=loadPrefs();let saved='';
+    if(d&&getSet(d.id)){setDraft=d;activeSetId=d.id;if(flushSet())saved=(getSet(d.id)||{}).name||'';}   // older unsaved edits: saved, not lost
+    else if(d)discardDraft();
+    if(!saved)activeSetId=prefs.lastSet&&getSet(prefs.lastSet)?prefs.lastSet:null;
+    updateNotesWindow();renderPicker(true);
+    if(saved)toast('Saved your earlier changes to "'+saved+'"');}
   function updateNotesWindow(){
     if(notesWin&&!notesWin.closed){
       const doc=notesWin.document;
@@ -4867,7 +4879,8 @@ body.perf #perfBadge{opacity:.62}
       const lbl=doc.getElementById('notesSlideLabel');
       const cnt=doc.getElementById('npcount');
       const totalStates=noteTotalStates(cur);
-      if(ta){ta.dataset.key=noteKey(cur,frag);ta.value=noteText(cur,frag);ta.scrollTop=0;}
+      if(ta){if(isDirty())flushSet();ta.dataset.key=noteKey(cur,frag);ta.value=noteText(cur,frag);ta.scrollTop=0;
+        const tw=doc.getElementById('taWrap');if(tw)tw.scrollTop=0;if(notesWin.__fit)notesWin.__fit();}
       const ob=doc.getElementById('oldBtn');if(ob){ob.style.display=(!activeSetId)&&HIDDEN_OLD[cur+'_'+frag]?'inline-block':'none';ob.textContent='Old saved note';ob.dataset.on='';}
       const stateSuffix=totalStates>1?(' \u00b7 Build '+(frag+1)+'/'+totalStates):'';
       if(lbl)lbl.textContent='Slide '+(cur+1)+' / '+N+stateSuffix+((activeSetId&&!setHasNote(cur,frag))?' · not in this set, built-in script shown':'');
@@ -4877,7 +4890,8 @@ body.perf #perfBadge{opacity:.62}
   }
   /* If the deck tab reloads, an open notes window loses its link to the deck (arrows and
      Prev/Next stop working). Tell the presenter to reconnect instead of failing silently. */
-  window.addEventListener('pagehide',function(){try{if(notesWin&&!notesWin.closed){
+  window.addEventListener('beforeunload',function(){try{flushSet();}catch(e){}});
+  window.addEventListener('pagehide',function(){try{flushSet();}catch(e){}try{if(notesWin&&!notesWin.closed){
     notesWin.document.body.innerHTML='<div style="margin:auto;padding:30px;text-align:center;font:600 16px/1.6 Inter,Arial,sans-serif;color:var(--text)">The deck was reloaded.<br>Click the deck and press <b>N</b> or triple-click it to reconnect your notes.</div>';}}catch(e){}});
   function openNotesWindow(){
     if(notesWin&&!notesWin.closed){notesWin.focus();updateNotesWindow();return;}
@@ -4888,7 +4902,7 @@ body.perf #perfBadge{opacity:.62}
     notesWin.document.write('<!doctype html><html data-theme="'+prefs.theme+'"><head><meta charset="utf-8"><title>Speaker Notes</title><style>'
       +':root{--bg:#000420;--panel:#0A1230;--text:#E6EBF2;--muted:#344158;--border:#1B2A4A;--btnbg:#101B36;--btnborder:#26365A;--warn:#D8A34D}'
       +'html[data-theme="light"]{--bg:#F5F5F8;--panel:#FFFFFF;--text:#14161F;--muted:#6B7280;--border:#E3E4EB;--btnbg:#F0F1F5;--btnborder:#D7D9E3;--warn:#B45F06}'
-      +'*{box-sizing:border-box}body{margin:0;background:var(--bg);min-height:100vh;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;transition:background .2s,color .2s}body{height:100vh;overflow:hidden}'
+      +'*{box-sizing:border-box}body{margin:0;background:var(--bg);min-height:100vh;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;transition:background .2s,color .2s}body{height:100vh;overflow:hidden}#taWrap{flex:1;min-height:0;overflow-y:auto;background:var(--panel)}#taWrap #notesTextarea{display:block;width:100%;overflow:hidden}#taSpacer{height:85vh}'
       +'.topbar{padding:10px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:var(--panel)}'
       +'.topbar b{font-family:sans-serif;color:var(--text);font-size:13px}'
       +'.warn{color:var(--warn);font-size:10px;text-align:right;max-width:180px;line-height:1.25}'
@@ -4897,15 +4911,15 @@ body.perf #perfBadge{opacity:.62}
       +'.tgroup:last-child{border-right:none}'
       +'.tlabel{font-size:10.5px;color:var(--muted);min-width:34px;text-align:center}'
       +'#notesTextarea{flex:1;min-height:0;resize:none;background:var(--panel);color:var(--text);font-family:Inter,Arial,sans-serif;font-size:15.5px;line-height:1.7;padding:20px 22px;outline:none;border:none;transition:background .2s,color .2s}'
-      +'#notesTextarea{padding-bottom:min(calc(1.7em * 10 + 20px),35vh)}'   /* 10 blank lines after every note so the end can scroll up */
+      +'#notesTextarea{padding-bottom:20px}'   /* 10 blank lines after every note so the end can scroll up */
       +'#notesTextarea::placeholder{color:var(--muted)}'
-      +'.ctrls{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--border);flex-shrink:0;background:var(--panel)}'
+      +'.ctrls{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--border);flex-shrink:0;background:var(--panel);flex-wrap:wrap}.ctrls .cmid{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;flex:1;min-width:0}#npcount{font-weight:700;color:var(--text)!important}#saveState{font-size:11px;color:#7CE8B8;white-space:nowrap}html[data-theme="light"] #saveState{color:#1A7F4B}@media (max-width:900px){#npkeys{display:none}}.toolbar .tgroup:first-child{display:none}'
       +'button{background:var(--btnbg);border:1px solid var(--btnborder);color:var(--text);border-radius:7px;padding:7px 12px;font-size:12.5px;font-weight:600;cursor:pointer}'
       +'button:hover{border-color:var(--muted)}button.iconbtn{padding:7px 10px}'
       +'#npcount{color:var(--muted);font-size:12px}'
       +'.tbright{display:flex;align-items:center;gap:8px}'
-      +'body.toolsHidden .toolbar,body.toolsHidden .warn{display:none}'
-      +'.miniFont{display:none}body.toolsHidden .miniFont{display:inline-block}'
+      +'body.toolsHidden .toolbar,body.toolsHidden .warn,body.toolsHidden .topbar,body.toolsHidden .setbar{display:none}'
+      +'.miniFont{display:inline-block}'
       +'#editBtn.on{background:#1A7F4B;border-color:#1A7F4B;color:#fff}'
       +'#notesTextarea[readonly]{cursor:default}'
       +'body.editing #notesTextarea{box-shadow:inset 0 0 0 2px #1A7F4B}'
@@ -4940,23 +4954,26 @@ body.perf #perfBadge{opacity:.62}
       +'.curTag{font-size:11px;font-weight:700;color:#7CE8B8;padding:3px 10px;border:1px solid #1A7F4B;border-radius:20px;white-space:nowrap}'
       +'html[data-theme="light"] .curTag{color:#1A7F4B}'
       +'</style></head><body>'
-      +'<div class="topbar"><b id="notesSlideLabel">Slide 1 / '+N+'</b><div class="tbright"><span class="warn" id="warnTxt">Shared notes - everyone with the link sees your edits</span><button id="fontDown2" class="iconbtn miniFont">A-</button><button id="fontUp2" class="iconbtn miniFont">A+</button><button id="oldBtn" class="iconbtn" style="display:none">Old saved note</button><button id="editBtn" class="iconbtn">Edit</button><button id="hideBtn" class="iconbtn">Hide tools</button></div></div>'
+      +'<div class="ctrls"><button id="npPrev">&lsaquo; Prev</button><div class="cmid"><span id="npcount"></span><span id="npkeys" style="font-size:11px;color:var(--muted)">&larr; &rarr; slides &middot; &uarr; &darr; scroll &middot; Ctrl + scroll to zoom</span><span id="nplive" style="font-size:11px;font-weight:600;letter-spacing:.04em">Local only</span><span id="saveState"></span><button id="fontDown2" class="iconbtn miniFont" title="Smaller text">A-</button><button id="fontUp2" class="iconbtn miniFont" title="Bigger text">A+</button><button id="themeBtn2" class="iconbtn">Light mode</button><button id="hideBtn" class="iconbtn">Hide all</button></div><button id="npNext">Next &rsaquo;</button></div>'
+      +'<div class="topbar"><b id="notesSlideLabel">Slide 1 / '+N+'</b><div class="tbright"><span class="warn" id="warnTxt">Shared notes - everyone with the link sees your edits</span><button id="oldBtn" class="iconbtn" style="display:none">Old saved note</button><button id="editBtn" class="iconbtn">Edit</button></div></div>'
       +'<div class="setbar"><span class="sl">Notes</span><span id="setName">Live shared notes</span><span id="setDirty"></span><span class="sp"></span><button id="setsBtn">Other notes</button><button id="upBtn" title="Load notes from a .txt file">Upload</button><input type="file" id="upFile" accept=".txt,.json,text/plain" style="display:none"><button id="saveBtn">Save</button><button id="closeBtn">Close</button></div>'
       +'<div class="toolbar">'
       +'<div class="tgroup"><button id="themeBtn" class="iconbtn">Theme</button></div>'
       +'<div class="tgroup"><button id="fontDown" class="iconbtn">A-</button><span class="tlabel" id="fontLabel">16px</span><button id="fontUp" class="iconbtn">A+</button></div>'
       +'<div class="tgroup"><button id="playBtn">Play</button><button id="speedDown" class="iconbtn">-</button><span class="tlabel" id="speedLabel">1.0x</span><button id="speedUp" class="iconbtn">+</button></div>'
       +'</div>'
-      +'<textarea id="notesTextarea" placeholder="Type your own notes for this slide. Saved automatically, per slide." spellcheck="true"></textarea>'
-      +'<div class="ctrls"><button id="npPrev">&lsaquo; Prev</button><span id="npcount"></span><span id="npkeys" style="font-size:11px;color:var(--muted)">&larr; &rarr; slides &middot; &uarr; &darr; scroll &middot; + &minus; text size</span><span id="nplive" style="font-size:11px;font-weight:600;letter-spacing:.04em">Local only</span><button id="npNext">Next &rsaquo;</button></div>'
+      +'<div id="taWrap"><textarea id="notesTextarea" placeholder="Type your own notes for this slide. Saved automatically, per slide." spellcheck="true"></textarea><div id="taSpacer"></div></div>'
       +'<div id="ovl" class="ovl"><div class="box" id="ovlBox"></div></div><div id="npToast"></div>'
       +'</body></html>');
     notesWin.document.close();
     const doc=notesWin.document;
     const ta=doc.getElementById('notesTextarea');
     ta.dataset.key=noteKey(cur,frag);ta.value=noteText(cur,frag);
+    const tw=doc.getElementById('taWrap');
+    function fit(){ta.style.height='auto';ta.style.height=ta.scrollHeight+'px';}   // the text area grows with the note; taWrap scrolls (endless scroll)
+    notesWin.__fit=fit;notesWin.addEventListener('resize',fit);
     ta.addEventListener('input',()=>{lastTypedAt=Date.now();
-      if(activeSetId){draftEdit(cur,frag,ta.value);return;}   // a note set: kept as unsaved changes until Save
+      fit();if(activeSetId){draftEdit(cur,frag,ta.value);scheduleAutoSave();return;}   // a note set: saved into the set as you type
       saveNoteForSlide(ta.dataset.key,ta.value);});
     /* Note sets: Load notes / Save / Close (asks to save unsaved changes first). */
     doc.getElementById('setsBtn').onclick=function(){renderPicker();};
@@ -4965,43 +4982,53 @@ body.perf #perfBadge{opacity:.62}
     doc.getElementById('upBtn').onclick=function(){upF.value='';upF.click();};
     upF.onchange=function(){uploadNotesFile(upF.files&&upF.files[0]);};
     doc.getElementById('closeBtn').onclick=function(){guardDirty(function(){notesWin.close();});};
-    notesWin.addEventListener('beforeunload',function(e){if(isDirty()){e.preventDefault();e.returnValue='';return '';}});
+    notesWin.addEventListener('beforeunload',function(){flushSet();});notesWin.addEventListener('pagehide',function(){flushSet();});
     doc.addEventListener('keydown',function(e){if(!doc.body.classList.contains('modalOpen'))return;
       if(e.key==='Escape'){e.preventDefault();closeModal();}
       e.stopImmediatePropagation();},true);
     doc.getElementById('ovl').addEventListener('mousedown',function(e){if(e.target.id==='ovl')closeModal();});
     /* Edit: notes open read-only so a stray key press mid-session can't change the shared script. */
     const editBtn=doc.getElementById('editBtn');
-    function setEditing(on){ta.readOnly=!on;doc.body.classList.toggle('editing',on);editBtn.classList.toggle('on',on);
+    function setEditing(on){if(!on)flushSet();ta.readOnly=!on;doc.body.classList.toggle('editing',on);editBtn.classList.toggle('on',on);
       editBtn.textContent=on?'Done editing':'Edit';if(on)ta.focus();
-      const k=doc.getElementById('npkeys');if(k)k.innerHTML=on?'Editing - arrows move the cursor':'&larr; &rarr; slides &middot; &uarr; &darr; scroll &middot; + &minus; text size';}
+      const k=doc.getElementById('npkeys');if(k)k.innerHTML=on?'Editing - arrows move the cursor':'&larr; &rarr; slides &middot; &uarr; &darr; scroll &middot; Ctrl + scroll to zoom';}
     editBtn.onclick=function(){setEditing(ta.readOnly);};
     /* Old saved note: view (read-only) a saved note that is hidden because it still names Rancho. */
     const oldBtn=doc.getElementById('oldBtn');
     oldBtn.onclick=function(){const old=HIDDEN_OLD[cur+'_'+frag];if(!old)return;setEditing(false);
       if(oldBtn.dataset.on){oldBtn.dataset.on='';oldBtn.textContent='Old saved note';ta.value=noteText(cur,frag);}
       else{oldBtn.dataset.on='1';oldBtn.textContent='Back to current note';ta.value='[OLDER SAVED NOTE - view only, not used in the deck]\n\n'+old;}
-      ta.scrollTop=0;};
+      ta.scrollTop=0;tw.scrollTop=0;fit();};
     setEditing(false);
     /* Hide tools: collapses the toolbar to a single slim bar; remembered. */
     const hideBtn=doc.getElementById('hideBtn');
-    function setHidden(h){doc.body.classList.toggle('toolsHidden',h);hideBtn.textContent=h?'Show tools':'Hide tools';}
+    function setHidden(h){doc.body.classList.toggle('toolsHidden',h);hideBtn.textContent=h?'Show all':'Hide all';}
     hideBtn.onclick=function(){const h=!doc.body.classList.contains('toolsHidden');setHidden(h);savePrefs(Object.assign(loadPrefs(),{hideTools:h}));};
     setHidden(!!prefs.hideTools);
     doc.getElementById('npPrev').onclick=function(){prev();};
     doc.getElementById('npNext').onclick=function(){next();};
     let theme=prefs.theme;
     const themeBtn=doc.getElementById('themeBtn');
-    themeBtn.textContent=theme==='dark'?'Dark mode':'Light mode';
+    const themeBtn2=doc.getElementById('themeBtn2');
+    themeBtn.textContent=theme==='dark'?'Dark mode':'Light mode';themeBtn2.textContent=theme==='dark'?'Light mode':'Dark mode';
+    themeBtn2.onclick=function(){themeBtn.click();};
     themeBtn.onclick=function(){theme=theme==='dark'?'light':'dark';
       doc.documentElement.setAttribute('data-theme',theme);
-      themeBtn.textContent=theme==='dark'?'Dark mode':'Light mode';
+      themeBtn.textContent=theme==='dark'?'Dark mode':'Light mode';themeBtn2.textContent=theme==='dark'?'Light mode':'Dark mode';
       savePrefs(Object.assign(loadPrefs(),{theme:theme}));};
     let fontSize=prefs.fontSize;
     const fontLabel=doc.getElementById('fontLabel');
-    function applyFont(){ta.style.fontSize=fontSize+'px';fontLabel.textContent=Math.round(fontSize)+'px';savePrefs(Object.assign(loadPrefs(),{fontSize:fontSize}));}
+    function applyFont(){ta.style.fontSize=fontSize+'px';fontLabel.textContent=Math.round(fontSize)+'px';fit();savePrefs(Object.assign(loadPrefs(),{fontSize:fontSize}));}
     doc.getElementById('fontDown').onclick=function(){fontSize=Math.max(11,fontSize-1.5);applyFont();};
-    doc.getElementById('fontUp').onclick=function(){fontSize=Math.min(32,fontSize+1.5);applyFont();};
+    doc.getElementById('fontUp').onclick=function(){fontSize=Math.min(60,fontSize+1.5);applyFont();};
+    /* Zoom (IK, 20 Dec 2026): Ctrl + scroll, trackpad pinch, or Ctrl + / Ctrl - / Ctrl 0 change the text size. */
+    let zoomAt=0;
+    notesWin.addEventListener('wheel',function(e){if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const t=Date.now();if(t-zoomAt<45)return;zoomAt=t;
+      doc.getElementById(e.deltaY<0?'fontUp':'fontDown').click();},{passive:false});
+    doc.addEventListener('keydown',function(e){if(!(e.ctrlKey||e.metaKey))return;
+      if(e.key==='+'||e.key==='='){e.preventDefault();doc.getElementById('fontUp').click();}
+      else if(e.key==='-'||e.key==='_'){e.preventDefault();doc.getElementById('fontDown').click();}
+      else if(e.key==='0'){e.preventDefault();fontSize=16;applyFont();}});
     doc.getElementById('fontDown2').onclick=doc.getElementById('fontDown').onclick;
     doc.getElementById('fontUp2').onclick=doc.getElementById('fontUp').onclick;
     applyFont();
@@ -5009,7 +5036,7 @@ body.perf #perfBadge{opacity:.62}
     const playBtn=doc.getElementById('playBtn');
     const speedLabel=doc.getElementById('speedLabel');
     function updateSpeedLabel(){speedLabel.textContent=scrollSpeed.toFixed(1)+'x';savePrefs(Object.assign(loadPrefs(),{speed:scrollSpeed}));}
-    function startScroll(){if(scrollTimer)return;scrollTimer=notesWin.setInterval(function(){ta.scrollTop+=scrollSpeed;},40);playing=true;playBtn.textContent='Pause';}
+    function startScroll(){if(scrollTimer)return;scrollTimer=notesWin.setInterval(function(){tw.scrollTop+=scrollSpeed;},40);playing=true;playBtn.textContent='Pause';}
     function stopScroll(){if(scrollTimer){notesWin.clearInterval(scrollTimer);scrollTimer=null;}playing=false;playBtn.textContent='Play';}
     playBtn.onclick=function(){playing?stopScroll():startScroll();};
     doc.getElementById('speedDown').onclick=function(){scrollSpeed=Math.max(0.2,+(scrollSpeed-0.2).toFixed(1));updateSpeedLabel();};
@@ -5022,8 +5049,8 @@ body.perf #perfBadge{opacity:.62}
       const line=parseFloat(notesWin.getComputedStyle(ta).fontSize)*1.7;
       if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){e.preventDefault();next();}
       else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prev();}
-      else if(e.key==='ArrowDown'){e.preventDefault();ta.scrollBy({top:line,behavior:'smooth'});}
-      else if(e.key==='ArrowUp'){e.preventDefault();ta.scrollBy({top:-line,behavior:'smooth'});}
+      else if(e.key==='ArrowDown'){e.preventDefault();tw.scrollBy({top:line,behavior:'smooth'});}
+      else if(e.key==='ArrowUp'){e.preventDefault();tw.scrollBy({top:-line,behavior:'smooth'});}
       else if(!e.metaKey&&!e.ctrlKey&&(e.key==='+'||e.key==='=')){e.preventDefault();doc.getElementById('fontUp').click();}
       else if(!e.metaKey&&!e.ctrlKey&&(e.key==='-'||e.key==='_')){e.preventDefault();doc.getElementById('fontDown').click();}
     });
