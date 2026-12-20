@@ -4913,7 +4913,7 @@ body.perf #perfBadge{opacity:.62}
       +'#notesTextarea{flex:1;min-height:0;resize:none;background:var(--panel);color:var(--text);font-family:Inter,Arial,sans-serif;font-size:15.5px;line-height:1.7;padding:20px 22px;outline:none;border:none;transition:background .2s,color .2s}'
       +'#notesTextarea{padding-bottom:20px}'   /* 10 blank lines after every note so the end can scroll up */
       +'#notesTextarea::placeholder{color:var(--muted)}'
-      +'.ctrls{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--border);flex-shrink:0;background:var(--panel);flex-wrap:wrap}.ctrls .cmid{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;flex:1;min-width:0}#npcount{font-weight:700;color:var(--text)!important}#saveState{font-size:11px;color:#7CE8B8;white-space:nowrap}html[data-theme="light"] #saveState{color:#1A7F4B}@media (max-width:900px){#npkeys{display:none}}.toolbar .tgroup:first-child{display:none}'
+      +'.ctrls{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:7px 10px;border-bottom:1px solid var(--border);flex-shrink:0;background:var(--panel);flex-wrap:nowrap;white-space:nowrap}.ctrls .cmid{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;justify-content:center;flex:1;min-width:0;overflow:hidden}.ctrls button{padding:6px 9px;font-size:12px;flex-shrink:0}#nplive,#saveState{overflow:hidden;text-overflow:ellipsis;min-width:0}@media (max-width:640px){#nplive{display:none}}@media (max-width:520px){#saveState{display:none}}#npcount{font-weight:700;color:var(--text)!important}#saveState{font-size:11px;color:#7CE8B8;white-space:nowrap}html[data-theme="light"] #saveState{color:#1A7F4B}@media (max-width:900px){#npkeys{display:none}}.toolbar .tgroup:first-child{display:none}'
       +'button{background:var(--btnbg);border:1px solid var(--btnborder);color:var(--text);border-radius:7px;padding:7px 12px;font-size:12.5px;font-weight:600;cursor:pointer}'
       +'button:hover{border-color:var(--muted)}button.iconbtn{padding:7px 10px}'
       +'#npcount{color:var(--muted);font-size:12px}'
@@ -4954,7 +4954,7 @@ body.perf #perfBadge{opacity:.62}
       +'.curTag{font-size:11px;font-weight:700;color:#7CE8B8;padding:3px 10px;border:1px solid #1A7F4B;border-radius:20px;white-space:nowrap}'
       +'html[data-theme="light"] .curTag{color:#1A7F4B}'
       +'</style></head><body>'
-      +'<div class="ctrls"><button id="npPrev">&lsaquo; Prev</button><div class="cmid"><span id="npcount"></span><span id="npkeys" style="font-size:11px;color:var(--muted)">&larr; &rarr; slides &middot; &uarr; &darr; scroll &middot; Ctrl + scroll to zoom</span><span id="nplive" style="font-size:11px;font-weight:600;letter-spacing:.04em">Local only</span><span id="saveState"></span><button id="fontDown2" class="iconbtn miniFont" title="Smaller text">A-</button><button id="fontUp2" class="iconbtn miniFont" title="Bigger text">A+</button><button id="themeBtn2" class="iconbtn">Light mode</button><button id="hideBtn" class="iconbtn">Hide all</button></div><button id="npNext">Next &rsaquo;</button></div>'
+      +'<div class="ctrls"><button id="npPrev">&lsaquo; Prev</button><div class="cmid"><span id="npcount"></span><span id="npkeys" style="font-size:11px;color:var(--muted)">&larr; &rarr; slides &middot; &uarr; &darr; scroll &middot; Ctrl + scroll to zoom</span><span id="nplive" style="font-size:11px;font-weight:600;letter-spacing:.04em">Local only</span><span id="saveState"></span><button id="fontDown2" class="iconbtn miniFont" title="Smaller text">A-</button><button id="fontUp2" class="iconbtn miniFont" title="Bigger text">A+</button><button id="themeBtn2" class="iconbtn" title="Dark / light mode">Light</button><button id="hideBtn" class="iconbtn" title="Hide or show the tools">Hide</button></div><button id="npNext">Next &rsaquo;</button></div>'
       +'<div class="topbar"><b id="notesSlideLabel">Slide 1 / '+N+'</b><div class="tbright"><span class="warn" id="warnTxt">Shared notes - everyone with the link sees your edits</span><button id="oldBtn" class="iconbtn" style="display:none">Old saved note</button><button id="editBtn" class="iconbtn">Edit</button></div></div>'
       +'<div class="setbar"><span class="sl">Notes</span><span id="setName">Live shared notes</span><span id="setDirty"></span><span class="sp"></span><button id="setsBtn">Other notes</button><button id="upBtn" title="Load notes from a .txt file">Upload</button><input type="file" id="upFile" accept=".txt,.json,text/plain" style="display:none"><button id="saveBtn">Save</button><button id="closeBtn">Close</button></div>'
       +'<div class="toolbar">'
@@ -5002,7 +5002,7 @@ body.perf #perfBadge{opacity:.62}
     setEditing(false);
     /* Hide tools: collapses the toolbar to a single slim bar; remembered. */
     const hideBtn=doc.getElementById('hideBtn');
-    function setHidden(h){doc.body.classList.toggle('toolsHidden',h);hideBtn.textContent=h?'Show all':'Hide all';}
+    function setHidden(h){doc.body.classList.toggle('toolsHidden',h);hideBtn.textContent=h?'Show':'Hide';}
     hideBtn.onclick=function(){const h=!doc.body.classList.contains('toolsHidden');setHidden(h);savePrefs(Object.assign(loadPrefs(),{hideTools:h}));};
     setHidden(!!prefs.hideTools);
     doc.getElementById('npPrev').onclick=function(){prev();};
@@ -5010,11 +5010,11 @@ body.perf #perfBadge{opacity:.62}
     let theme=prefs.theme;
     const themeBtn=doc.getElementById('themeBtn');
     const themeBtn2=doc.getElementById('themeBtn2');
-    themeBtn.textContent=theme==='dark'?'Dark mode':'Light mode';themeBtn2.textContent=theme==='dark'?'Light mode':'Dark mode';
+    themeBtn.textContent=theme==='dark'?'Dark mode':'Light mode';themeBtn2.textContent=theme==='dark'?'Light':'Dark';
     themeBtn2.onclick=function(){themeBtn.click();};
     themeBtn.onclick=function(){theme=theme==='dark'?'light':'dark';
       doc.documentElement.setAttribute('data-theme',theme);
-      themeBtn.textContent=theme==='dark'?'Dark mode':'Light mode';themeBtn2.textContent=theme==='dark'?'Light mode':'Dark mode';
+      themeBtn.textContent=theme==='dark'?'Dark mode':'Light mode';themeBtn2.textContent=theme==='dark'?'Light':'Dark';
       savePrefs(Object.assign(loadPrefs(),{theme:theme}));};
     let fontSize=prefs.fontSize;
     const fontLabel=doc.getElementById('fontLabel');
