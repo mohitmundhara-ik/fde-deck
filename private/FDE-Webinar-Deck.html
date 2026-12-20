@@ -4789,14 +4789,14 @@ body.perf #perfBadge{opacity:.62}
       if(key!==null&&/^={10,}\s*$/.test(line))return;      // ==== rule lines of the older notes file layout
       if(key!==null)buf.push(line);});
     flush();
-    /* Plain layout (IK, 20 Dec 2026): headers like "Slide 1", "Slide 2 - Title" or "Slide 3 - click 2", no [id].
+    /* Plain layout (IK, 20 Dec 2026): headers like "Slide 1", "Slide 2 - Title", "Slide 2_1" / "Slide 2_2" (click 1 / 2) or "Slide 3 - click 2", no [id].
        Numbers are slide positions in the deck. Repeated blocks for one slide fill its click steps in order;
        a single block for a slide with click steps is used on every click. */
     if(!Object.keys(out).length){
-      const ph=/^\s*(?:#+\s*)?slide\s*(\d{1,3})(?:\s*(?:[:\-\u2013\u2014|.(]|click).*)?\s*$/i;
+      const ph=/^\s*(?:#+\s*)?slide\s*(\d{1,3})(?:[_.](\d{1,2}))?(?:\s*(?:[:\-\u2013\u2014|.(]|click).*)?\s*$/i;   // "Slide 2_1" = slide 2, click 1
       const blocks=[];let cb=null;
       txt.split('\n').forEach(function(line){const m=line.length<160&&line.match(ph);
-        if(m){const cm=line.match(/click\s*(\d+)/i);cb={n:+m[1],c:cm?(+cm[1]-1):null,buf:[]};blocks.push(cb);return;}
+        if(m){const cm=line.match(/click\s*(\d+)/i);cb={n:+m[1],c:m[2]?(+m[2]-1):(cm?(+cm[1]-1):null),buf:[]};blocks.push(cb);return;}
         if(cb)cb.buf.push(line);});
       const seen={};
       blocks.forEach(function(bk){const i=bk.n-1;if(i<0||i>=N)return;const t=bk.buf.join('\n').replace(/^\n+|\n+$/g,'');
