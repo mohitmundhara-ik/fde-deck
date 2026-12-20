@@ -4789,6 +4789,21 @@ body.perf #perfBadge{opacity:.62}
       if(key!==null&&/^={10,}\s*$/.test(line))return;      // ==== rule lines of the older notes file layout
       if(key!==null)buf.push(line);});
     flush();
+    /* Plain layout (IK, 20 Dec 2026): headers like "Slide 1", "Slide 2 - Title" or "Slide 3 - click 2", no [id].
+       Numbers are slide positions in the deck. Repeated blocks for one slide fill its click steps in order;
+       a single block for a slide with click steps is used on every click. */
+    if(!Object.keys(out).length){
+      const ph=/^\s*(?:#+\s*)?slide\s*(\d{1,3})(?:\s*(?:[:\-\u2013\u2014|.(]|click).*)?\s*$/i;
+      const blocks=[];let cb=null;
+      txt.split('\n').forEach(function(line){const m=line.length<160&&line.match(ph);
+        if(m){const cm=line.match(/click\s*(\d+)/i);cb={n:+m[1],c:cm?(+cm[1]-1):null,buf:[]};blocks.push(cb);return;}
+        if(cb)cb.buf.push(line);});
+      const seen={};
+      blocks.forEach(function(bk){const i=bk.n-1;if(i<0||i>=N)return;const t=bk.buf.join('\n').replace(/^\n+|\n+$/g,'');
+        const n=noteTotalStates(i);let f=bk.c!==null?bk.c:(seen[i]||0);seen[i]=(seen[i]||0)+1;if(f>=n)f=n-1;
+        const k=noteKey(i,f);out[k]=(out[k]!==undefined&&bk.c===null)?(out[k]+'\n\n'+t):t;});
+      for(let i=0;i<N;i++){const n=noteTotalStates(i);if(n>1&&seen[i]===1&&out[noteKey(i,0)]!==undefined)for(let f=1;f<n;f++)if(out[noteKey(i,f)]===undefined)out[noteKey(i,f)]=out[noteKey(i,0)];}
+      return out;}
     /* A whole-slide block for a slide that has click steps goes to its first step. */
     Object.keys(out).forEach(function(k){if((k in NID_INDEX)&&Array.isArray(DEFAULT_NOTES[NID_INDEX[k]])&&out[k+'_0']===undefined){out[k+'_0']=out[k];delete out[k];}});
     return out;}
@@ -4797,7 +4812,7 @@ body.perf #perfBadge{opacity:.62}
     const R=new notesWin.FileReader();
     R.onload=function(){const notes=parseNotesFile(R.result);
       const live=deckNoteKeys().filter(function(x){return notes[x[2]]!==undefined;}).length;
-      if(!live){notesWin.alert('No slide notes found in "'+file.name+'". Use a notes .txt downloaded from this window.');return;}
+      if(!live){notesWin.alert('No slide notes found in "'+file.name+'". Start each slide with a line like "Slide 1", or use a notes .txt downloaded from this window.');return;}
       const create=function(){const nm=String(file.name).replace(/\.(txt|json)$/i,'').replace(/^FDE-deck-notes_/,'').slice(0,80)||'Uploaded notes';
         const id=newSetId();writeSet(id,{name:nm,savedAt:Date.now(),notes:notes});discardDraft();useSet(id);
         toast('Loaded '+live+' of '+deckNoteKeys().length+' notes from the file');};
