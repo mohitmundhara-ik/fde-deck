@@ -4801,7 +4801,7 @@ body.perf #perfBadge{opacity:.62}
       const create=function(){const nm=String(file.name).replace(/\.(txt|json)$/i,'').replace(/^FDE-deck-notes_/,'').slice(0,80)||'Uploaded notes';
         const id=newSetId();writeSet(id,{name:nm,savedAt:Date.now(),notes:notes});discardDraft();useSet(id);
         toast('Loaded '+live+' of '+deckNoteKeys().length+' notes from the file');};
-      if(isDirty())renderSave(create);else create();};
+      flushSet();create();};
     R.onerror=function(){notesWin.alert('Could not read that file.');};
     R.readAsText(file);}
   function renderPicker(first){
@@ -4813,7 +4813,7 @@ body.perf #perfBadge{opacity:.62}
       +(id===cur0?'<span class="curTag">Current</span>':'<button class="pri" data-act="open">Open</button>')+'</div>';};
     h+=row('','Live shared notes','Everyone sees the same notes. Saves as you type.');
     sets.forEach(function(s){h+=row(s.id,s.name,s.sub?escH(s.sub):('Saved '+escH(fmtWhen(s.savedAt))));});
-    h+='<div class="foot"><button data-act="dl">Download current as .txt</button><button data-act="cancel">'+(first?'Open current':'Close')+'</button></div>';
+    h+='<div class="foot"><button class="pri" data-act="up">Upload notes file (.txt)</button><button data-act="dl">Download current as .txt</button><button data-act="cancel">'+(first?'Open current':'Close')+'</button></div>';
     openModal('picker',h);
     const box=doc.getElementById('ovlBox');
     box.querySelectorAll('.row.pick').forEach(function(r){const id=r.dataset.id;
@@ -4821,6 +4821,7 @@ body.perf #perfBadge{opacity:.62}
         const go=function(){useSet(id||null);toast('Showing '+(id?(getSet(id)||{}).name:'live shared notes'));};
         flushSet();go();};});
     box.querySelector('[data-act="dl"]').onclick=function(){downloadNotesFile();};
+    box.querySelector('[data-act="up"]').onclick=function(){const u=doc.getElementById('upFile');if(u){u.value='';u.click();}};
     box.querySelector('[data-act="cancel"]').onclick=function(){closeModal();};}
   function renderSave(after){
     const doc=notesWin.document,s=getSet(activeSetId),n=dirtyCount();
